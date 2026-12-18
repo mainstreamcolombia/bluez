@@ -1927,14 +1927,24 @@ static bool register_service_changed(struct bt_gatt_client *client)
 
 	/*
 	 * "Service Changed" shall be indicated, but some devices only
-	 * declare the notify property. Request indications only when they
-	 * are supported, otherwise let register_notify() pick the CCC value
-	 * from the properties.
+	 * declare the notify property or neither (e.g. read-only). Skip
+	 * registration if neither indicate nor notify is supported;
+	 * otherwise request indications when supported or let
+	 * register_notify() pick the CCC value from the properties.
 	 */
 	if (gatt_db_attribute_get_char_data(attr, NULL, NULL, &properties,
-							NULL, NULL) &&
-				(properties & BT_GATT_CHRC_PROP_INDICATE))
-		ccc_value = 0x0002;
+							NULL, NULL)) {
+		if (!(properties & (BT_GATT_CHRC_PROP_INDICATE |
+						BT_GATT_CHRC_PROP_NOTIFY))) {
+			DBG(client, "\"Service Changed\" cannot be indicated "
+					"or notified (props: 0x%02x), skipping",
+					properties);
+			return true;
+		}
+
+		if (properties & BT_GATT_CHRC_PROP_INDICATE)
+			ccc_value = 0x0002;
+	}
 
 	/*
 	 * Register an indication handler for the "Service Changed"
